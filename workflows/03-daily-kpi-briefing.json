@@ -1,0 +1,40 @@
+{
+  "name": "03 - Daily Morning KPI Briefing -> Telegram",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "cronExpression", "expression": "0 9 * * *" }] } },
+      "id": "kpi-cron",
+      "name": "Daily 09:00 Cron Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.RELAY_METRICS_URL || 'http://n8n-relay:8088/metrics' }}"
+      },
+      "id": "kpi-fetch",
+      "name": "Fetch Relay Telemetry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=[DAILY BRIEFING] Accepted: {{ $json.accepted }} | Forwarded: {{ $json.forwarded }} | DLQ Pending: {{ $json.dlq_pending }}"
+      },
+      "id": "kpi-tg",
+      "name": "Post Telegram Morning Digest",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [740, 300]
+    }
+  ],
+  "connections": {
+    "Daily 09:00 Cron Trigger": { "main": [[{ "node": "Fetch Relay Telemetry", "type": "main", "index": 0 }]] },
+    "Fetch Relay Telemetry": { "main": [[{ "node": "Post Telegram Morning Digest", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

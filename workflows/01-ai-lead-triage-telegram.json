@@ -1,0 +1,77 @@
+{
+  "name": "01 - AI Lead Triage & Instant Telegram Routing",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "ai-lead-triage", "responseMode": "onReceived" },
+      "id": "lead-webhook",
+      "name": "Lead Ingress Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LLM_API_URL || 'https://api.openai.com/v1/chat/completions' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LLM_API_KEY }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'Classify lead priority (high/normal) and stack summary in JSON.' }, { role: 'user', content: JSON.stringify($json.body) }] }) }}"
+      },
+      "id": "lead-llm",
+      "name": "LLM Intent Classifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [{ "value1": "={{ $json.priority }}", "operation": "equals", "value2": "high" }]
+        }
+      },
+      "id": "lead-branch",
+      "name": "Route High Priority",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [710, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=[HOT LEAD] Client: {{ $json.name }} | Budget: {{ $json.budget }} | Summary: {{ $json.summary }}"
+      },
+      "id": "lead-tg-hot",
+      "name": "Push Hot Lead to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [960, 230]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=[LEAD LOG] Client: {{ $json.name }} | Summary: {{ $json.summary }}"
+      },
+      "id": "lead-tg-log",
+      "name": "Log Normal Lead",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [960, 380]
+    }
+  ],
+  "connections": {
+    "Lead Ingress Webhook": { "main": [[{ "node": "LLM Intent Classifier", "type": "main", "index": 0 }]] },
+    "LLM Intent Classifier": { "main": [[{ "node": "Route High Priority", "type": "main", "index": 0 }]] },
+    "Route High Priority": {
+      "main": [
+        [{ "node": "Push Hot Lead to Telegram", "type": "main", "index": 0 }],
+        [{ "node": "Log Normal Lead", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
